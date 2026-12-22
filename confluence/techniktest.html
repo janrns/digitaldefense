@@ -1,0 +1,206 @@
+<!--
+  Techniktest für das HTML-Makro in Confluence Data Center/Server.
+  Kompletten Inhalt in ein HTML-Makro kopieren und die Seite veröffentlichen.
+  Der Test liest nur (GET-Anfragen an das eigene Confluence). Er ändert keine
+  Seiten und sendet nichts an andere Server.
+-->
+<style>
+  .tt27 { max-width: 760px; padding: 20px; border: 1px solid #c9d1da; border-radius: 8px; background: #fff; color: #1d2733; line-height: 1.45; }
+  .tt27 .tt27-title { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .tt27 .tt27-verdict { margin: 12px 0; padding: 12px 14px; border-radius: 6px; background: #eef1f5; font-weight: 600; }
+  .tt27 .tt27-verdict[data-s="ok"] { background: #dff3e6; color: #12502b; }
+  .tt27 .tt27-verdict[data-s="warn"] { background: #fdf0cf; color: #5f4300; }
+  .tt27 .tt27-verdict[data-s="fail"] { background: #fbe1df; color: #7d1a12; }
+  .tt27 .tt27-row { display: grid; grid-template-columns: 90px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid #e3e8ee; }
+  .tt27 .tt27-state { font-weight: 600; }
+  .tt27 .tt27-state[data-s="ok"] { color: #1a6b3b; }
+  .tt27 .tt27-state[data-s="warn"] { color: #805a00; }
+  .tt27 .tt27-state[data-s="fail"] { color: #a3241a; }
+  .tt27 .tt27-detail { color: #51606f; font-size: 13px; overflow-wrap: anywhere; }
+  .tt27 textarea { box-sizing: border-box; width: 100%; height: 190px; margin-top: 6px; padding: 8px; font: 12px/1.45 monospace; }
+</style>
+
+<div class="tt27" id="tt27-root">
+  <p class="tt27-title">Techniktest HTML-Makro</p>
+  <div class="tt27-verdict" data-s="fail" id="tt27-verdict" role="status">JavaScript läuft hier nicht. Wenn dieser Text auf der veröffentlichten Seite stehen bleibt, wird das Skript blockiert.</div>
+  <div id="tt27-rows"></div>
+  <div id="tt27-report" hidden>
+    <label for="tt27-text">Ergebnis zum Kopieren (ohne Seitentitel, Namen und Adressen):</label>
+    <textarea id="tt27-text" readonly></textarea>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $('tt27-root');
+  if (!root || root.getAttribute('data-started')) { return; }
+  root.setAttribute('data-started', '1');
+
+  var LABEL = { ok: 'OK', warn: 'Hinweis', fail: 'Fehler' };
+  var results = {};
+  var report = [];
+
+  function verdict(state, text) {
+    $('tt27-verdict').setAttribute('data-s', state);
+    $('tt27-verdict').textContent = text;
+  }
+
+  // "detail" kommt in den kopierbaren Bericht, "local" nur auf den Bildschirm.
+  function add(key, name, state, detail, local) {
+    results[key] = state;
+    report.push('[' + LABEL[state] + '] ' + name + ': ' + detail);
+    var row = document.createElement('div');
+    var s = document.createElement('div');
+    var body = document.createElement('div');
+    var d = document.createElement('div');
+    row.className = 'tt27-row';
+    s.className = 'tt27-state';
+    s.setAttribute('data-s', state);
+    s.textContent = LABEL[state];
+    body.textContent = name;
+    d.className = 'tt27-detail';
+    d.textContent = detail + (local ? ' ' + local : '');
+    body.appendChild(d);
+    row.appendChild(s);
+    row.appendChild(body);
+    $('tt27-rows').appendChild(row);
+  }
+
+  function meta(name) {
+    var el = document.querySelector('meta[name="ajs-' + name + '"]');
+    if (el) { return el.getAttribute('content') || ''; }
+    var p = window.AJS && window.AJS.params;
+    var key = name.replace(/-(\w)/g, function (m, c) { return c.toUpperCase(); });
+    return p && p[key] != null ? String(p[key]) : '';
+  }
+
+  var base = meta('context-path');
+  var pageId = meta('page-id');
+  var spaceKey = meta('space-key');
+
+  async function get(path) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 15000);
+    try {
+      var res = await fetch(base + path, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal: ctl.signal
+      });
+      if (!res.ok) { throw new Error('HTTP ' + res.status); }
+      if ((res.headers.get('content-type') || '').indexOf('json') < 0) {
+        throw new Error('Antwort ist kein JSON (evtl. Weiterleitung zur Anmeldung)');
+      }
+      return await res.json();
+    } catch (e) {
+      if (e.name === 'AbortError') { throw new Error('keine Antwort nach 15 Sekunden'); }
+      if (e.name === 'TypeError') { throw new Error('Anfrage blockiert oder Netzwerkfehler'); }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function search(cql, limit, expand) {
+    return get('/rest/api/content/search?limit=' + limit +
+      (expand ? '&expand=' + expand : '') + '&cql=' + encodeURIComponent(cql));
+  }
+
+  // Zählt Zeilen "Bezeichnung | Wert" in den Seiteneigenschaften-Makros.
+  function countProperties(storage) {
+    var doc = new DOMParser().parseFromString(storage, 'text/html');
+    var n = 0;
+    Array.prototype.forEach.call(doc.getElementsByTagName('ac:structured-macro'), function (m) {
+      if (m.getAttribute('ac:name') !== 'details') { return; }
+      Array.prototype.forEach.call(m.getElementsByTagName('tr'), function (tr) {
+        if (tr.cells.length >= 2 && tr.cells[0].textContent.trim()) { n++; }
+      });
+    });
+    return n;
+  }
+
+  async function check(key, name, fn) {
+    try {
+      var r = await fn();
+      add(key, name, r[0], r[1], r[2]);
+    } catch (e) {
+      add(key, name, 'fail', e.message);
+    }
+  }
+
+  async function run() {
+    var inSpace = 'space = "' + spaceKey + '" and type = page';
+    verdict('warn', 'Test läuft …');
+
+    add('js', 'JavaScript', 'ok', 'Skripte werden ausgeführt.');
+
+    var version = meta('version-number');
+    add('ctx', 'Seitenkontext', pageId && spaceKey ? 'ok' : 'fail',
+      pageId && spaceKey
+        ? 'Seite und Bereich erkannt. Confluence-Version: ' + (version || 'unbekannt') + '.'
+        : 'Seite oder Bereich nicht erkannt. Bitte auf der veröffentlichten Seite testen, nicht in der Vorschau.');
+
+    await check('css', 'Eigenes Design (CSS)', async function () {
+      return getComputedStyle(root).borderTopLeftRadius === '8px'
+        ? ['ok', 'Eigene Stile werden angewendet.']
+        : ['warn', 'Eigene Stile werden entfernt oder überschrieben.'];
+    });
+
+    await check('store', 'Speichern im Browser', async function () {
+      try {
+        localStorage.setItem('tt27', '1');
+        var ok = localStorage.getItem('tt27') === '1';
+        localStorage.removeItem('tt27');
+        if (ok) { return ['ok', 'Der Onboarding-Fortschritt kann pro Person gemerkt werden.']; }
+      } catch (e) { /* gesperrt: Hinweis unten */ }
+      return ['warn', 'Gesperrt. Der Onboarding-Fortschritt ginge beim Neuladen verloren.'];
+    });
+
+    if (pageId && spaceKey) {
+      await check('read', 'Diese Seite lesen', async function () {
+        var p = await get('/rest/api/content/' + encodeURIComponent(pageId) + '?expand=body.storage,metadata.labels');
+        return p.body && p.body.storage
+          ? ['ok', 'Inhalt und Stichwörter sind lesbar.']
+          : ['fail', 'Die Antwort enthält keinen Seiteninhalt.'];
+      });
+
+      await check('search', 'Seiten im Bereich suchen', async function () {
+        var r = await search(inSpace, 5);
+        return r.results.length
+          ? ['ok', 'Die Suche liefert Seiten.']
+          : ['warn', 'Die Suche funktioniert, findet aber keine Seite.'];
+      });
+
+      await check('props', 'Seiteneigenschaften auslesen', async function () {
+        var r = await search(inSpace + ' and macro = "details"', 5, 'body.storage');
+        if (!r.results.length) {
+          return ['warn', 'Noch nicht prüfbar: Im Bereich wurde keine Seite mit dem Makro „Seiteneigenschaften“ gefunden.'];
+        }
+        var best = 0, title = '';
+        r.results.forEach(function (p) {
+          var n = countProperties(p.body.storage.value);
+          if (n > best) { best = n; title = p.title; }
+        });
+        return best
+          ? ['ok', best + ' Eigenschaften aus einer Seite gelesen.', '(Seite: ' + title + ')']
+          : ['warn', 'Makro gefunden, aber keine zweispaltige Tabelle darin.'];
+      });
+    }
+
+    var bad = ['ctx', 'read', 'search', 'props'].filter(function (k) { return results[k] === 'fail'; });
+    if (bad.length) {
+      verdict('fail', 'JavaScript läuft, aber der Zugriff auf Confluence-Daten klappt nicht vollständig.');
+    } else if (results.props === 'ok' && results.search === 'ok') {
+      verdict('ok', 'Alles Nötige funktioniert: Roadmap, TP-Steuerung und Cockpit können live aus Confluence lesen.');
+    } else {
+      verdict('warn', 'Der Datenzugriff funktioniert. Mindestens ein Punkt ist noch offen, siehe unten.');
+    }
+    $('tt27-text').value = 'Techniktest HTML-Makro\n' + $('tt27-verdict').textContent + '\n\n' + report.join('\n');
+    $('tt27-report').hidden = false;
+  }
+
+  run().catch(function (e) { verdict('fail', 'Der Test ist abgebrochen: ' + e.message); });
+})();
+</script>

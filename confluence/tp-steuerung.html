@@ -1,10 +1,13 @@
 <!--
-  TP-Steuerung: Kanban und Zeitplan eines Teilprojekts.
-  Kompletten Inhalt in ein HTML-Makro kopieren. Je Teilprojekt nur data-tp anpassen.
+  Projektübersicht aus den AP-Seiten. Kompletten Inhalt in ein HTML-Makro kopieren.
+  data-tp="1" bis "4" oder "PS": Kanban und Zeitplan eines Teilprojekts bzw. der Projektsteuerung.
+  data-tp="alle": Roadmap über alle Teilprojekte.
+  data-name-…: Namen der Teilprojekte für die Roadmap (optional).
   Liest alle Seiten mit dem Stichwort aus data-label im selben Confluence-Bereich.
   Es wird nur gelesen (GET an das eigene Confluence), nichts geändert oder gesendet.
 -->
-<div class="tp27" data-tp="1" data-label="ap-2027" data-jahr="2027">
+<div class="tp27" data-tp="1" data-label="ap-2027" data-jahr="2027"
+     data-name-ps="Projektsteuerung" data-name-1="" data-name-2="" data-name-3="" data-name-4="">
   <div class="tp27-msg" role="status">Die Übersicht lädt. Bleibt dieser Text stehen, wird JavaScript auf dieser Seite blockiert.</div>
 </div>
 
@@ -56,6 +59,19 @@
   .tp27 .tp27-legend { margin: 8px 0 0; color: #51606f; font-size: 12px; }
   .tp27 .tp27-tip { position: absolute; z-index: 5; max-width: 260px; padding: 8px 10px; border-radius: 4px; background: #1d2733; color: #fff; font-size: 13px; pointer-events: none; }
   .tp27 .tp27-tip strong { display: block; }
+  .tp27 [hidden] { display: none !important; }
+  .tp27 .tp27-body { position: relative; }
+  .tp27 .tp27-body .tp27-row { grid-template-columns: 270px 1fr; }
+  .tp27 .tp27-chips, .tp27 .tp27-stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  .tp27 .tp27-stats { gap: 6px 18px; font-size: 13px; }
+  .tp27 .tp27-stats span { display: inline-flex; gap: 6px; align-items: center; }
+  .tp27 .tp27-stats .tp27-ico { justify-content: center; }
+  .tp27 .tp27-btn[aria-pressed="true"] { border-color: #1d2733; background: #1d2733; color: #fff; }
+  .tp27 .tp27-grp { background: #f2f4f7; }
+  .tp27 .tp27-grpbtn { display: flex; gap: 8px; align-items: center; width: 100%; padding: 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  .tp27 .tp27-grp .tp27-lab { padding: 6px 8px 6px 4px; }
+  .tp27 .tp27-tag { flex: none; padding: 2px 8px; border-radius: 4px; background: var(--tp); color: #fff; font-weight: 700; }
+  .tp27 .tp27-arrow { flex: none; width: 10px; }
   .tp27 .tp27-check { margin-top: 24px; padding: 12px 14px; border-radius: 6px; background: #fdf0cf; color: #4d3700; }
   .tp27 .tp27-foot { margin-top: 16px; color: #51606f; font-size: 12px; }
 </style>
@@ -77,6 +93,9 @@
   var DONE = STATUS[5];
   // Farbe je Teilprojekt. Bewusst andere Töne als bei den Statuswerten.
   var TP_COLORS = { '1': '#6d3fc4', '2': '#007f68', '3': '#99004d', '4': '#8a5a00' };
+  var KNOWN = ['PS', '1', '2', '3', '4'];
+  function tpLabel(tp) { return tp === 'PS' ? 'PS' : 'TP ' + tp; }
+  function apLabel(ap) { return (ap.tp === 'PS' ? 'PS-AP ' : 'AP ') + (ap.nr || '?'); }
   function tpColor(tp) { return TP_COLORS[tp] || '#51606f'; }
   var MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   var DAY = 86400000;
@@ -264,7 +283,7 @@
   }
 
   function shortTitle(title, nr) {
-    var s = title.replace(/^\s*TP\s*\d+\s*[-–—:|]*\s*/i, '').replace(/\s*\(2027\)\s*$/, '');
+    var s = title.replace(/^\s*(TP\s*\d+|PS\b|Projektsteuerung\b)\s*[-–—:|]*\s*/i, '').replace(/\s*\(2027\)\s*$/, '');
     if (nr) {
       s = s.replace(new RegExp('^(AP\\s*)?' + nr.replace(/\./g, '\\.') + '(?![\\d.]*\\d)\\s*[-–—:|]*\\s*', 'i'), '');
     }
@@ -280,7 +299,7 @@
     if (ap.doc) { fill(ap); }
     else { ap.hints.push('Der Seiteninhalt konnte nicht gelesen werden.'); }
     ap.title = shortTitle(ap.pageTitle, ap.nr);
-    ap.name = (ap.nr ? 'AP ' + ap.nr + ' ' : '') + ap.title;
+    ap.name = (ap.nr ? apLabel(ap) + ' ' : '') + ap.title;
     return ap;
   }
 
@@ -290,7 +309,7 @@
     var nr = /\d+(\.\d+)*/.exec(txt('ap')), tp = /\d+/.exec(txt('tp'));
     ap.hints = [];
     ap.nr = nr ? nr[0] : '';
-    ap.tp = tp ? tp[0] : (ap.nr.indexOf('.') > 0 ? ap.nr.split('.')[0] : null);
+    ap.tp = tp ? tp[0] : /^\s*(ps\b|projektsteuerung)/i.test(txt('tp')) ? 'PS' : (ap.nr.indexOf('.') > 0 ? ap.nr.split('.')[0] : null);
     ap.owner = p.verantwortlich ? p.verantwortlich.map(function (l) {
       // Nur Erwähnungen in der Zeile: mit Komma trennen.
       return l.users.join('').replace(/\s/g, '') === l.text.replace(/\s/g, '') ? l.users.join(', ') : l.text;
@@ -333,11 +352,16 @@
   }
 
   function badge(ap) {
-    var a = link(ap.url, ap.nr ? 'AP ' + ap.nr : 'AP ?', 'tp27-badge');
+    var a = link(ap.url, apLabel(ap), 'tp27-badge');
     a.style.setProperty('--tp', tpColor(ap.tp));
     a.title = ap.name;
     return a;
   }
+
+  function findDep(dep, all) {
+    return dep.own && all.filter(function (a) { return dep.id ? a.id === dep.id : a.pageTitle === dep.title; })[0];
+  }
+  function apLink(ap) { return link(ap.url, ap.nr ? apLabel(ap) : ap.title); }
 
   function card(ap, all) {
     var c = el('div', 'tp27-card');
@@ -351,10 +375,10 @@
     if (ap.deps.length) {
       var d = el('div', 'tp27-meta', 'Abhängig von: ');
       ap.deps.forEach(function (dep, i) {
-        var hit = dep.own && all.filter(function (a) { return dep.id ? a.id === dep.id : a.pageTitle === dep.title; })[0];
+        var hit = findDep(dep, all);
         if (i) { d.appendChild(document.createTextNode(', ')); }
         if (hit) {
-          d.appendChild(link(hit.url, hit.nr ? 'AP ' + hit.nr : hit.title));
+          d.appendChild(apLink(hit));
           d.appendChild(document.createTextNode(' (' + hit.status.name + ')'));
         } else { d.appendChild(document.createTextNode(dep.title || 'andere Seite')); }
       });
@@ -401,7 +425,9 @@
     return wrap;
   }
 
-  function plan(root, aps, year) {
+  // groups: [{ aps }] ohne Kopfzeile oder [{ tp, name, aps }] mit einklappbarer Kopfzeile.
+  function plan(root, groups, year) {
+    var toggles = [];
     var from = Date.UTC(year, 0, 1), to = Date.UTC(year + 1, 0, 1);
     var pos = function (t) { return (t - from) / (to - from) * 100; };
     var inYear = function (t) { return t >= from && t < to; };
@@ -451,7 +477,16 @@
     head.appendChild(track(true));
     p.appendChild(head);
 
-    aps.forEach(function (ap) {
+    function marks(target, ap, prefix) {
+      ap.milestones.filter(function (m) { return inYear(m.date); }).forEach(function (m) {
+        var d = el('div', 'tp27-ms');
+        d.style.left = pos(m.date) + '%';
+        hover(d, fmt(m.date), prefix + m.name);
+        target.appendChild(d);
+      });
+    }
+
+    function apRow(ap) {
       var row = el('div', 'tp27-row'), lab = el('div', 'tp27-lab'), t = track(false);
       var a = link(ap.url, ap.name);
       a.title = ap.name;
@@ -475,31 +510,110 @@
         hover(bar, fmt(ap.start) + ' bis ' + fmt(ap.end), ap.name + ' · ' + ap.status.name);
         t.appendChild(bar);
       }
-      ap.milestones.filter(function (m) { return inYear(m.date); }).forEach(function (m) {
-        var d = el('div', 'tp27-ms');
-        d.style.left = pos(m.date) + '%';
-        hover(d, fmt(m.date), m.name);
-        t.appendChild(d);
-      });
+      marks(t, ap, '');
       row.appendChild(t);
-      p.appendChild(row);
+      return row;
+    }
+
+    // Eingeklappt zeigt die Kopfzeile die Meilensteine aller APs der Gruppe.
+    function groupRow(g, rows) {
+      var row = el('div', 'tp27-row tp27-grp'), lab = el('div', 'tp27-lab'), t = track(false);
+      var b = el(rows.length ? 'button' : 'div', 'tp27-grpbtn'), arrow = el('span', 'tp27-arrow');
+      var tag = el('span', 'tp27-tag', tpLabel(g.tp)), all = el('div');
+      tag.style.setProperty('--tp', tpColor(g.tp));
+      arrow.setAttribute('aria-hidden', 'true');
+      b.appendChild(arrow);
+      b.appendChild(tag);
+      b.appendChild(el('span', '', (g.name ? g.name + ' ' : '') + '(' + (rows.length ? plural(rows.length, 'AP', 'APs') : 'noch keine AP-Seiten') + ')'));
+      lab.appendChild(b);
+      row.appendChild(lab);
+      g.aps.forEach(function (ap) { marks(all, ap, apLabel(ap) + ': '); });
+      t.appendChild(all);
+      row.appendChild(t);
+      if (!rows.length) { b.style.cursor = 'default'; return row; }
+      b.type = 'button';
+      var toggle = {
+        open: true,
+        set: function (open) {
+          toggle.open = open;
+          rows.forEach(function (r) { r.hidden = !open; });
+          all.hidden = open;
+          arrow.textContent = open ? '▾' : '▸';
+          b.setAttribute('aria-expanded', String(open));
+          if (g.onToggle) { g.onToggle(open); }
+        }
+      };
+      b.addEventListener('click', function () { toggle.set(!toggle.open); });
+      toggle.set(g.open !== false);
+      toggles.push(toggle);
+      return row;
+    }
+
+    groups.forEach(function (g) {
+      var rows = g.aps.map(apRow);
+      if (g.tp) { p.appendChild(groupRow(g, rows)); }
+      rows.forEach(function (r) { p.appendChild(r); });
     });
     wrap.appendChild(p);
     root.appendChild(wrap);
     root.appendChild(el('div', 'tp27-legend', '◆ Meilenstein' + (inYear(today) ? ' · senkrechte Linie: heute' : '')));
+    return toggles;
   }
 
-  function milestones(root, aps) {
+  // split: kommende Meilensteine zeigen, vergangene einklappen.
+  function milestones(root, aps, split) {
     var all = [].concat.apply([], aps.map(function (ap) {
       return ap.milestones.map(function (m) { return { m: m, ap: ap }; });
     })).sort(function (a, b) { return a.m.date - b.m.date; });
     root.appendChild(el('div', 'tp27-h', 'Meilensteine'));
     if (!all.length) { root.appendChild(el('div', 'tp27-meta', 'Noch keine Meilensteine eingetragen.')); return; }
+    function list(items) {
+      var ul = el('ul', 'tp27-list');
+      items.forEach(function (x) {
+        var li = el('li', '', fmt(x.m.date) + ' · ' + x.m.name + ' (');
+        li.appendChild(apLink(x.ap));
+        li.appendChild(document.createTextNode(')'));
+        ul.appendChild(li);
+      });
+      return ul;
+    }
+    if (!split) { root.appendChild(list(all)); return; }
+    var past = all.filter(function (x) { return x.m.date < today; });
+    var next = all.filter(function (x) { return x.m.date >= today; });
+    root.appendChild(next.length ? list(next) : el('div', 'tp27-meta', 'Keine kommenden Meilensteine.'));
+    if (past.length) {
+      var det = el('details');
+      det.appendChild(el('summary', '', 'Vergangene Meilensteine (' + past.length + ')'));
+      det.appendChild(list(past));
+      root.appendChild(det);
+    }
+  }
+
+  // Alle Abhängigkeiten, bei denen mindestens eine Seite in der Auswahl liegt.
+  function dependencies(root, aps, all) {
+    var found = [];
+    all.forEach(function (ap) {
+      ap.deps.forEach(function (dep) {
+        var on = findDep(dep, all);
+        if (!on || on === ap || (aps.indexOf(ap) < 0 && aps.indexOf(on) < 0)) { return; }
+        if (found.some(function (f) { return f.ap === ap && f.on === on; })) { return; }
+        found.push({ ap: ap, on: on, clash: on.status !== DONE && ap.status !== DONE && on.end != null && ap.start != null && on.end >= ap.start });
+      });
+    });
+    root.appendChild(el('div', 'tp27-h', 'Abhängigkeiten'));
+    if (!found.length) { root.appendChild(el('div', 'tp27-meta', 'Keine Abhängigkeiten eingetragen.')); return; }
+    found.sort(function (a, b) { return b.clash - a.clash; });
     var ul = el('ul', 'tp27-list');
-    all.forEach(function (x) {
-      var li = el('li', '', fmt(x.m.date) + ' · ' + x.m.name + ' (');
-      li.appendChild(link(x.ap.url, x.ap.nr ? 'AP ' + x.ap.nr : x.ap.title));
-      li.appendChild(document.createTextNode(')'));
+    found.forEach(function (f) {
+      var li = el('li');
+      li.appendChild(apLink(f.ap));
+      li.appendChild(document.createTextNode(' ist abhängig von '));
+      li.appendChild(apLink(f.on));
+      li.appendChild(document.createTextNode(' (' + f.on.status.name + ')'));
+      if (f.clash) {
+        li.appendChild(el('span', 'tp27-late', ' Zeitlich prüfen: ' + apLabel(f.on) + ' endet am ' + fmt(f.on.end) +
+          ', ' + apLabel(f.ap) + ' startet am ' + fmt(f.ap.start) + '.'));
+      }
       ul.appendChild(li);
     });
     root.appendChild(ul);
@@ -528,17 +642,101 @@
     root.appendChild(m);
   }
 
+  function footer(root) {
+    root.appendChild(el('div', 'tp27-foot', 'Stand: ' + now.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) +
+      ' Uhr. Gepflegt wird auf den AP-Seiten. Seiten ohne Leserecht fehlen hier.'));
+  }
+
+  function button(text, onClick) {
+    var b = el('button', 'tp27-btn', text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function roadmap(root, all, lost, year) {
+    var tps = KNOWN.concat(all.map(function (a) { return a.tp; }).filter(function (t, i, l) {
+      return t && KNOWN.indexOf(t) < 0 && l.indexOf(t) === i;
+    }).sort(function (a, b) { return a - b; }));
+    var chosen = {}, closed = {}, chips = [], toggles = [];
+    var body = el('div', 'tp27-body'), bar = el('div', 'tp27-chips');
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', 'Nach Teilprojekt filtern');
+
+    function chip(text, isOn, onClick) {
+      var b = button(text, function () { onClick(); draw(); });
+      chips.push(function () { b.setAttribute('aria-pressed', String(isOn())); });
+      bar.appendChild(b);
+    }
+    function none() { return !Object.keys(chosen).length; }
+    chip('Alle', none, function () { chosen = {}; });
+    tps.forEach(function (t) {
+      chip(tpLabel(t), function () { return !!chosen[t]; }, function () {
+        if (chosen[t]) { delete chosen[t]; } else { chosen[t] = true; }
+      });
+    });
+    var fold = button('', function () {
+      var open = !toggles.some(function (t) { return t.open; });
+      toggles.forEach(function (t) { t.set(open); });
+    });
+    fold.style.marginLeft = 'auto';
+    bar.appendChild(fold);
+    function paintFold() {
+      fold.hidden = !toggles.length;
+      fold.textContent = toggles.some(function (t) { return t.open; }) ? 'Nur Meilensteine zeigen' : 'Arbeitspakete zeigen';
+    }
+
+    function draw() {
+      chips.forEach(function (f) { f(); });
+      var shown = tps.filter(function (t) { return none() || chosen[t]; });
+      var aps = all.filter(function (a) { return shown.indexOf(a.tp) >= 0; });
+      body.textContent = '';
+
+      var stats = el('div', 'tp27-stats');
+      stats.appendChild(el('strong', '', plural(aps.length, 'Arbeitspaket', 'Arbeitspakete')));
+      STATUS.concat(UNKNOWN).forEach(function (st) {
+        var n = aps.filter(function (a) { return a.status === st; }).length;
+        if (st === UNKNOWN && !n) { return; }
+        var s = el('span');
+        s.appendChild(icon(st));
+        s.appendChild(document.createTextNode(st.name + ': ' + n));
+        stats.appendChild(s);
+      });
+      var late = aps.filter(function (a) { return a.overdue; }).length;
+      if (late) { stats.appendChild(el('span', 'tp27-late', late + ' über dem Enddatum')); }
+      body.appendChild(stats);
+
+      toggles = plan(body, shown.map(function (t) {
+        return {
+          tp: t, name: root.getAttribute('data-name-' + t.toLowerCase()) || '', open: !closed[t],
+          aps: aps.filter(function (a) { return a.tp === t; }),
+          onToggle: function (open) { closed[t] = !open; paintFold(); }
+        };
+      }), year);
+      paintFold();
+      milestones(body, aps, true);
+      dependencies(body, aps, all);
+      hints(body, aps.concat(lost));
+      footer(body);
+    }
+
+    root.textContent = '';
+    root.appendChild(bar);
+    root.appendChild(body);
+    draw();
+  }
+
   async function start(root) {
-    var tp = root.getAttribute('data-tp'), label = root.getAttribute('data-label');
+    var tp = root.getAttribute('data-tp').trim().toUpperCase(), isRoadmap = tp === 'ALLE', label = root.getAttribute('data-label');
     var year = +root.getAttribute('data-jahr');
     if (!space) { message(root, 'Der Bereich wurde nicht erkannt. Bitte die veröffentlichte Seite öffnen, nicht die Vorschau.'); return; }
     message(root, 'Arbeitspakete werden geladen …');
 
     var all = (await loadPages(label)).map(readAp);
-    var aps = all.filter(function (a) { return a.tp === tp; });
+    var aps = all.filter(function (a) { return isRoadmap || a.tp === tp; });
     var lost = all.filter(function (a) { return !a.tp; });
     if (!aps.length) {
-      message(root, 'Keine Arbeitspakete für TP ' + tp + ' gefunden. Geprüft wurden ' + plural(all.length, 'Seite', 'Seiten') +
+      message(root, 'Keine Arbeitspakete' + (isRoadmap ? '' : ' für ' + tpLabel(tp)) + ' gefunden. Geprüft wurden ' + plural(all.length, 'Seite', 'Seiten') +
         ' mit dem Stichwort „' + label + '“. Neue Seiten erscheinen erst nach einigen Minuten.');
       hints(root, lost);
       return;
@@ -547,6 +745,7 @@
     await loadUsers(aps.filter(function (a) { return a.doc; }).map(function (a) { return a.doc; }));
     aps.forEach(function (a) { if (a.doc) { fill(a); } });
     aps.sort(byNr);
+    if (isRoadmap) { roadmap(root, aps, lost, year); return; }
 
     var tasksAll = [].concat.apply([], aps.map(function (a) { return a.tasks; }));
     var late = aps.filter(function (a) { return a.overdue; }).length;
@@ -580,11 +779,10 @@
     }
 
     root.appendChild(el('div', 'tp27-h', 'Zeitplan ' + year));
-    plan(root, aps, year);
+    plan(root, [{ aps: aps }], year);
     milestones(root, aps);
     hints(root, aps.concat(lost));
-    root.appendChild(el('div', 'tp27-foot', 'Stand: ' + now.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) +
-      ' Uhr. Gepflegt wird auf den AP-Seiten. Seiten ohne Leserecht fehlen hier.'));
+    footer(root);
   }
 
   document.querySelectorAll('.tp27:not([data-started])').forEach(function (root) {

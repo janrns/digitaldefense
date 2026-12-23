@@ -27,8 +27,10 @@
   .tp27 .tp27-count { margin-left: auto; color: #51606f; font-weight: 400; }
   .tp27 .tp27-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; line-height: 1; font-weight: 700; color: #fff; background: var(--c); }
   .tp27 .tp27-ico-dark { color: #0b0b0b; }
-  .tp27 .tp27-card { margin-bottom: 8px; padding: 10px; border: 1px solid #d5dbe2; border-radius: 6px; background: #fff; overflow-wrap: anywhere; }
-  .tp27 .tp27-nr { color: #51606f; font-size: 12px; }
+  .tp27 .tp27-card { margin-bottom: 8px; padding: 10px; border: 1px solid #d5dbe2; border-top: 4px solid var(--tp); border-radius: 6px; background: #fff; overflow-wrap: anywhere; }
+  .tp27 a.tp27-badge, .tp27 a.tp27-badge:visited { display: inline-block; flex: none; padding: 1px 8px; border-radius: 4px; background: var(--tp); color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; white-space: nowrap; text-decoration: none; }
+  .tp27 a.tp27-badge:hover, .tp27 a.tp27-badge:focus { color: #fff; text-decoration: none; filter: brightness(.82); }
+  .tp27 .tp27-card a.tp27-badge-big { margin-bottom: 6px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
   .tp27 .tp27-title { display: block; margin-bottom: 4px; font-weight: 600; }
   .tp27 .tp27-meta { color: #51606f; font-size: 13px; }
   .tp27 .tp27-late { color: #a3241a; font-weight: 600; font-size: 13px; }
@@ -40,7 +42,8 @@
   .tp27 .tp27-row { display: grid; grid-template-columns: 230px 1fr; min-height: 48px; border-top: 1px solid #e7e7e7; }
   .tp27 .tp27-months { min-height: 26px; border-top: 0; }
   .tp27 .tp27-lab { padding: 6px 12px 6px 0; min-width: 0; font-size: 13px; }
-  .tp27 .tp27-lab a { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tp27 .tp27-name { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
+  .tp27 .tp27-name a:last-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .tp27 .tp27-st { display: flex; gap: 5px; align-items: center; color: #51606f; font-size: 12px; }
   .tp27 .tp27-st .tp27-ico { width: 14px; height: 14px; font-size: 9px; }
   .tp27 .tp27-track { position: relative; }
@@ -74,6 +77,9 @@
   ];
   var UNKNOWN = { name: 'Status unklar', color: '#1d2733', icon: '?' };
   var DONE = STATUS[5];
+  // Farbe je Teilprojekt. Bewusst andere Töne als bei den Statuswerten.
+  var TP_COLORS = { '1': '#6d3fc4', '2': '#007f68', '3': '#99004d', '4': '#8a5a00' };
+  function tpColor(tp) { return TP_COLORS[tp] || '#51606f'; }
   var MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   var DAY = 86400000;
 
@@ -328,9 +334,17 @@
     return i;
   }
 
+  function badge(ap, big) {
+    var a = link(ap.url, ap.nr ? 'AP ' + ap.nr : 'AP ?', 'tp27-badge' + (big ? ' tp27-badge-big' : ''));
+    a.style.setProperty('--tp', tpColor(ap.tp));
+    a.title = ap.name;
+    return a;
+  }
+
   function card(ap, all) {
     var c = el('div', 'tp27-card');
-    if (ap.nr) { c.appendChild(el('div', 'tp27-nr', 'AP ' + ap.nr)); }
+    c.style.setProperty('--tp', tpColor(ap.tp));
+    c.appendChild(badge(ap, true));
     c.appendChild(link(ap.url, ap.title, 'tp27-title'));
     c.appendChild(el('div', 'tp27-meta', ap.owner || 'Verantwortlich: offen'));
     if (ap.end != null) { c.appendChild(el('div', 'tp27-meta', 'bis ' + fmt(ap.end))); }
@@ -342,7 +356,7 @@
         var hit = dep.own && all.filter(function (a) { return dep.id ? a.id === dep.id : a.pageTitle === dep.title; })[0];
         if (i) { d.appendChild(document.createTextNode(', ')); }
         if (hit) {
-          d.appendChild(link(hit.url, hit.nr ? 'AP ' + hit.nr : hit.title));
+          d.appendChild(badge(hit));
           d.appendChild(document.createTextNode(' (' + hit.status.name + ')'));
         } else { d.appendChild(document.createTextNode(dep.title || 'andere Seite')); }
       });
@@ -352,7 +366,10 @@
     var open = ap.tasks.filter(function (t) { return !t.done; });
     var text = (ap.tasks.length - open.length) + ' von ' + plural(ap.tasks.length, 'Aufgabe', 'Aufgaben') + ' erledigt';
     if (!open.length) {
-      c.appendChild(el('div', 'tp27-meta', ap.tasks.length ? text : 'Keine Aufgaben eingetragen'));
+      if (ap.tasks.length) { c.appendChild(el('div', 'tp27-meta', text)); return c; }
+      var none = el('div', 'tp27-meta', 'Keine Aufgaben. ');
+      none.appendChild(link(base + '/pages/editpage.action?pageId=' + encodeURIComponent(ap.id), 'Eintragen'));
+      c.appendChild(none);
       return c;
     }
     var det = el('details');
@@ -438,9 +455,11 @@
 
     aps.forEach(function (ap) {
       var row = el('div', 'tp27-row'), lab = el('div', 'tp27-lab'), t = track(false);
-      var a = link(ap.url, ap.name);
+      var name = el('div', 'tp27-name'), a = link(ap.url, ap.title);
       a.title = ap.name;
-      lab.appendChild(a);
+      name.appendChild(badge(ap));
+      name.appendChild(a);
+      lab.appendChild(name);
       var st = el('div', 'tp27-st');
       st.appendChild(icon(ap.status));
       st.appendChild(el('span', '', ap.status.name));
@@ -482,9 +501,9 @@
     if (!all.length) { root.appendChild(el('div', 'tp27-meta', 'Noch keine Meilensteine eingetragen.')); return; }
     var ul = el('ul', 'tp27-list');
     all.forEach(function (x) {
-      var li = el('li', '', fmt(x.m.date) + ' · ' + x.m.name + ' (');
-      li.appendChild(link(x.ap.url, x.ap.nr ? 'AP ' + x.ap.nr : x.ap.title));
-      li.appendChild(document.createTextNode(')'));
+      var li = el('li', '', fmt(x.m.date) + ' ');
+      li.appendChild(badge(x.ap));
+      li.appendChild(document.createTextNode(' ' + x.m.name));
       ul.appendChild(li);
     });
     root.appendChild(ul);

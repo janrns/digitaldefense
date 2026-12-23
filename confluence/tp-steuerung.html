@@ -2,12 +2,21 @@
   Projektübersicht aus den AP-Seiten. Kompletten Inhalt in ein HTML-Makro kopieren.
   data-tp="1" bis "4" oder "PS": Kanban und Zeitplan eines Teilprojekts bzw. der Projektsteuerung.
   data-tp="alle": Roadmap über alle Teilprojekte.
-  data-name-…: Namen der Teilprojekte für die Roadmap (optional).
+  data-tp="cockpit": Startseite mit Kacheln, Meilensteinen und Terminen.
+  data-name-…: Namen der Teilprojekte für Roadmap und Cockpit (optional).
+  Nur für das Cockpit:
+    data-seite-…: Titel der Steuerungsseiten, auf die die Kacheln verlinken.
+    data-links: Schnellzugriffe als "Beschriftung = Seitentitel", getrennt durch |
+    data-termine: Stichwort der Terminseiten. Deren Titel beginnt mit dem Datum (2027-01-14 …).
+    data-aufmerksamkeit="nein" blendet "Braucht Aufmerksamkeit" aus.
   Liest alle Seiten mit dem Stichwort aus data-label im selben Confluence-Bereich.
   Es wird nur gelesen (GET an das eigene Confluence), nichts geändert oder gesendet.
 -->
 <div class="tp27" data-tp="1" data-label="ap-2027" data-jahr="2027"
-     data-name-ps="Projektsteuerung" data-name-1="" data-name-2="" data-name-3="" data-name-4="">
+     data-name-ps="Projektsteuerung" data-name-1="" data-name-2="" data-name-3="" data-name-4=""
+     data-seite-ps="Projektsteuerung (2027)" data-seite-1="TP1 – Steuerung" data-seite-2="TP2 – Steuerung" data-seite-3="TP3 – Steuerung" data-seite-4="TP4 – Steuerung"
+     data-links="Roadmap = Projektplan &amp; Meilensteine | Termine = Termine &amp; Workshops (2027) | Onboarding = Start hier: Onboarding-Guide | Team = Team &amp; Rollen"
+     data-termine="termin-2027" data-aufmerksamkeit="ja">
   <div class="tp27-msg" role="status">Die Übersicht lädt. Bleibt dieser Text stehen, wird JavaScript auf dieser Seite blockiert.</div>
 </div>
 
@@ -72,6 +81,18 @@
   .tp27 .tp27-grp .tp27-lab { padding: 6px 8px 6px 4px; }
   .tp27 .tp27-tag { flex: none; padding: 2px 8px; border-radius: 4px; background: var(--tp); color: #fff; font-weight: 700; }
   .tp27 .tp27-arrow { flex: none; width: 10px; }
+  .tp27 a.tp27-quick, .tp27 a.tp27-quick:visited { padding: 8px 16px; border-radius: 4px; background: #1d2733; color: #fff; font-weight: 600; text-decoration: none; }
+  .tp27 a.tp27-quick:hover, .tp27 a.tp27-quick:focus { background: #3a4959; color: #fff; text-decoration: none; }
+  .tp27 .tp27-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .tp27 .tp27-tile { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid #d5dbe2; border-top: 5px solid var(--tp); border-radius: 6px; }
+  .tp27 .tp27-tile .tp27-tag { align-self: flex-start; }
+  .tp27 .tp27-tile .tp27-title { margin: 0; hyphens: auto; }
+  .tp27 .tp27-seg { display: flex; gap: 2px; height: 10px; }
+  .tp27 .tp27-seg div { border-radius: 2px; background: var(--c); }
+  .tp27 .tp27-tile .tp27-go { margin-top: auto; padding-top: 6px; }
+  .tp27 .tp27-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 32px; }
+  .tp27 .tp27-line { display: grid; grid-template-columns: 104px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid #e7e7e7; overflow-wrap: anywhere; }
+  .tp27 .tp27-line-ico { grid-template-columns: 18px 1fr; }
   .tp27 .tp27-check { margin-top: 24px; padding: 12px 14px; border-radius: 6px; background: #fdf0cf; color: #4d3700; }
   .tp27 .tp27-foot { margin-top: 16px; color: #51606f; font-size: 12px; }
 </style>
@@ -165,12 +186,12 @@
     } finally { clearTimeout(timer); }
   }
 
-  async function loadPages(label) {
+  async function loadPages(label, expand) {
     var cql = 'space = "' + space + '" and type = page and label = "' + label + '"';
     var all = [], r;
     do {
       r = await get('/rest/api/content/search?limit=50&start=' + all.length +
-        '&expand=body.storage&cql=' + encodeURIComponent(cql));
+        '&expand=' + (expand || 'body.storage') + '&cql=' + encodeURIComponent(cql));
       all = all.concat(r.results);
     } while (r.results.length && r._links && r._links.next);
     return all;
@@ -726,8 +747,150 @@
     draw();
   }
 
+  /* ---------- Cockpit ---------- */
+
+  var DAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  function when(t) {
+    return t === today ? 'Heute' : t === today + DAY ? 'Morgen' : DAYS[new Date(t).getUTCDay()] + ' ' + fmt(t);
+  }
+
+  function readDates(pages, problems) {
+    return pages.map(function (p) {
+      var m = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\s?\d{1,2}\.\s?\d{4})[\s:–—|-]*(.*)$/.exec(p.title);
+      var date = m ? parseDate(m[1]) : null;
+      if (date == null) { problems.push('Terminseite ohne Datum am Titelanfang: „' + p.title + '“'); return null; }
+      var labels = p.metadata && p.metadata.labels && p.metadata.labels.results || [];
+      var tps = labels.map(function (l) { return /^tp-?(\d+)$/i.exec(l.name); }).filter(Boolean).map(function (x) { return 'TP ' + x[1]; });
+      return { date: date, name: m[2] || 'Termin', url: base + p._links.webui, tps: tps.join(', ') };
+    }).filter(function (d) { return d && d.date >= today; }).sort(function (a, b) { return a.date - b.date; });
+  }
+
+  async function findPage(title, problems) {
+    if (!title) { return null; }
+    var r = await get('/rest/api/content?type=page&spaceKey=' + encodeURIComponent(space) + '&title=' + encodeURIComponent(title));
+    if (r.results.length) { return base + r.results[0]._links.webui; }
+    problems.push('Verlinkte Seite nicht gefunden: „' + title + '“');
+    return null;
+  }
+
+  async function cockpit(root, all, lost) {
+    var problems = [];
+    var links = (root.getAttribute('data-links') || '').split('|').map(function (x) {
+      var i = x.indexOf('=');
+      return { text: x.slice(0, i).trim(), title: x.slice(i + 1).trim() };
+    }).filter(function (l) { return l.text && l.title; });
+    var loaded = await Promise.all([
+      Promise.all(links.map(function (l) { return findPage(l.title, problems); })),
+      Promise.all(KNOWN.map(function (t) { return findPage(root.getAttribute('data-seite-' + t.toLowerCase()), problems); })),
+      loadPages(root.getAttribute('data-termine'), 'metadata.labels')
+    ]);
+    var dates = readDates(loaded[2], problems);
+
+    root.textContent = '';
+    var bar = el('div', 'tp27-chips');
+    links.forEach(function (l, i) {
+      if (loaded[0][i]) { bar.appendChild(link(loaded[0][i], l.text, 'tp27-quick')); }
+    });
+    if (bar.childNodes.length) { root.appendChild(bar); }
+
+    var tiles = el('div', 'tp27-tiles');
+    KNOWN.forEach(function (t, i) {
+      var mine = all.filter(function (a) { return a.tp === t; });
+      var tile = el('div', 'tp27-tile'), name = root.getAttribute('data-name-' + t.toLowerCase());
+      tile.style.setProperty('--tp', tpColor(t));
+      tile.appendChild(el('span', 'tp27-tag', tpLabel(t)));
+      if (name) { tile.appendChild(el('div', 'tp27-title', name)); }
+      tile.appendChild(el('div', 'tp27-meta', mine.length ? plural(mine.length, 'Arbeitspaket', 'Arbeitspakete') : 'Noch keine AP-Seiten'));
+      var seg = el('div', 'tp27-seg'), rows = [];
+      seg.setAttribute('aria-hidden', 'true');
+      STATUS.concat(UNKNOWN).forEach(function (st) {
+        var n = mine.filter(function (a) { return a.status === st; }).length;
+        if (!n) { return; }
+        var part = el('div');
+        part.style.flex = n + ' 0 0';
+        part.style.setProperty('--c', st.color);
+        seg.appendChild(part);
+        var row = el('div', 'tp27-st');
+        row.appendChild(icon(st));
+        row.appendChild(el('span', '', n + ' ' + st.name));
+        rows.push(row);
+      });
+      if (mine.length) { tile.appendChild(seg); }
+      rows.forEach(function (x) { tile.appendChild(x); });
+      if (loaded[1][i]) {
+        var go = el('div', 'tp27-go');
+        go.appendChild(link(loaded[1][i], t === 'PS' ? 'Zur Projektsteuerung' : 'Zur Steuerung'));
+        tile.appendChild(go);
+      }
+      tiles.appendChild(tile);
+    });
+    root.appendChild(tiles);
+
+    var cols = el('div', 'tp27-cols');
+    function column(title, items, empty, max, draw) {
+      var c = el('div');
+      c.appendChild(el('div', 'tp27-h', title));
+      if (!items.length) { c.appendChild(el('div', 'tp27-meta', empty)); }
+      items.slice(0, max).forEach(function (x) { c.appendChild(draw(x)); });
+      if (items.length > max && title === 'Braucht Aufmerksamkeit') {
+        var more = el('details');
+        more.appendChild(el('summary', '', (items.length - max) + ' weitere'));
+        items.slice(max).forEach(function (x) { more.appendChild(draw(x)); });
+        c.appendChild(more);
+      }
+      cols.appendChild(c);
+    }
+
+    if (root.getAttribute('data-aufmerksamkeit') !== 'nein') {
+      // Reihenfolge: blockiert, verspätet, über dem Enddatum, Friktionen.
+      var rank = function (a) { return a.status === STATUS[3] ? 0 : a.status === STATUS[4] ? 1 : a.overdue ? 2 : a.status === STATUS[2] ? 3 : 9; };
+      var alarm = all.filter(function (a) { return rank(a) < 9; }).sort(function (a, b) { return rank(a) - rank(b) || byNr(a, b); });
+      column('Braucht Aufmerksamkeit', alarm, 'Zurzeit nichts.', 6, function (a) {
+        var row = el('div', 'tp27-line tp27-line-ico'), txt = el('div');
+        row.appendChild(icon(a.status));
+        txt.appendChild(link(a.url, a.name));
+        txt.appendChild(el('div', 'tp27-meta', a.status.name));
+        if (a.overdue) { txt.appendChild(el('div', 'tp27-late', 'Ende seit ' + plural(a.overdue, 'Tag', 'Tagen') + ' überschritten')); }
+        row.appendChild(txt);
+        return row;
+      });
+    }
+
+    function dated(t, content, sub) {
+      var row = el('div', 'tp27-line'), txt = el('div');
+      row.appendChild(el('div', 'tp27-meta', when(t)));
+      txt.appendChild(content);
+      if (sub) { txt.appendChild(sub); }
+      row.appendChild(txt);
+      return row;
+    }
+    var ms = [].concat.apply([], all.map(function (ap) {
+      return ap.milestones.map(function (m) { return { m: m, ap: ap }; });
+    })).filter(function (x) { return x.m.date >= today; }).sort(function (a, b) { return a.m.date - b.m.date; });
+    column('Nächste Meilensteine', ms, 'Keine kommenden Meilensteine eingetragen.', 5, function (x) {
+      var sub = el('div', 'tp27-meta');
+      sub.appendChild(apLink(x.ap));
+      return dated(x.m.date, el('div', '', x.m.name), sub);
+    });
+    column('Nächste Termine', dates, 'Keine kommenden Terminseiten gefunden.', 5, function (d) {
+      return dated(d.date, link(d.url, d.name), d.tps ? el('div', 'tp27-meta', d.tps) : null);
+    });
+    root.appendChild(cols);
+
+    var gaps = all.concat(lost).filter(function (a) { return a.hints.length; }).length;
+    if (gaps) { problems.push(plural(gaps, 'AP-Seite hat', 'AP-Seiten haben') + ' fehlende oder ungültige Angaben. Details stehen in der Roadmap.'); }
+    if (problems.length) {
+      var box = el('details', 'tp27-check'), ul = el('ul', 'tp27-list');
+      box.appendChild(el('summary', '', 'Zu prüfen (' + problems.length + ')'));
+      problems.forEach(function (t) { ul.appendChild(el('li', '', t)); });
+      box.appendChild(ul);
+      root.appendChild(box);
+    }
+    footer(root);
+  }
+
   async function start(root) {
-    var tp = root.getAttribute('data-tp').trim().toUpperCase(), isRoadmap = tp === 'ALLE', label = root.getAttribute('data-label');
+    var tp = root.getAttribute('data-tp').trim().toUpperCase(), isCockpit = tp === 'COCKPIT', isRoadmap = tp === 'ALLE' || isCockpit, label = root.getAttribute('data-label');
     var year = +root.getAttribute('data-jahr');
     if (!space) { message(root, 'Der Bereich wurde nicht erkannt. Bitte die veröffentlichte Seite öffnen, nicht die Vorschau.'); return; }
     message(root, 'Arbeitspakete werden geladen …');
@@ -735,7 +898,7 @@
     var all = (await loadPages(label)).map(readAp);
     var aps = all.filter(function (a) { return isRoadmap || a.tp === tp; });
     var lost = all.filter(function (a) { return !a.tp; });
-    if (!aps.length) {
+    if (!aps.length && !isCockpit) {
       message(root, 'Keine Arbeitspakete' + (isRoadmap ? '' : ' für ' + tpLabel(tp)) + ' gefunden. Geprüft wurden ' + plural(all.length, 'Seite', 'Seiten') +
         ' mit dem Stichwort „' + label + '“. Neue Seiten erscheinen erst nach einigen Minuten.');
       hints(root, lost);
@@ -745,6 +908,7 @@
     await loadUsers(aps.filter(function (a) { return a.doc; }).map(function (a) { return a.doc; }));
     aps.forEach(function (a) { if (a.doc) { fill(a); } });
     aps.sort(byNr);
+    if (isCockpit) { await cockpit(root, aps.filter(function (a) { return a.tp; }), lost); return; }
     if (isRoadmap) { roadmap(root, aps, lost, year); return; }
 
     var tasksAll = [].concat.apply([], aps.map(function (a) { return a.tasks; }));

@@ -3,9 +3,10 @@
   data-tp="1" bis "4" oder "PS": Kanban und Zeitplan eines Teilprojekts bzw. der Projektsteuerung.
   data-tp="alle": Roadmap über alle Teilprojekte.
   data-tp="cockpit": Startseite mit Kacheln, Meilensteinen und Terminen.
+  data-tp="ap": Kopfbereich und Reiter für eine einzelne AP-Seite. Jede "Überschrift 1" wird ein Reiter.
   data-name-…: Namen der Teilprojekte für Roadmap und Cockpit (optional).
+  data-seite-…: Titel der Steuerungsseiten, auf die Cockpit und AP-Seiten verlinken.
   Nur für das Cockpit:
-    data-seite-…: Titel der Steuerungsseiten, auf die die Kacheln verlinken.
     data-links: Schnellzugriffe als "Beschriftung = Seitentitel", getrennt durch |
     data-termine: Stichwort der Terminseiten. Deren Titel beginnt mit dem Datum (2027-01-14 …).
     data-aufmerksamkeit="nein" blendet "Braucht Aufmerksamkeit" aus.
@@ -93,6 +94,21 @@
   .tp27 .tp27-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 32px; }
   .tp27 .tp27-line { display: grid; grid-template-columns: 104px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid #e7e7e7; overflow-wrap: anywhere; }
   .tp27 .tp27-line-ico { grid-template-columns: 18px 1fr; }
+  @media screen { [data-tp27-off], [data-tp27-tabhead] { display: none !important; } }
+  @media print { .tp27 .tp27-tabs { display: none; } }
+  .tp27 .tp27-aphead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .tp27 .tp27-pill { display: inline-flex; gap: 6px; align-items: center; padding: 3px 12px 3px 4px; border: 1px solid var(--c); border-radius: 14px; font-weight: 600; font-size: 13px; }
+  .tp27 .tp27-aphead .tp27-tag { font-size: 16px; padding: 4px 12px; }
+  .tp27 .tp27-strip { position: relative; height: 8px; margin: 22px 8px 8px; border-radius: 4px; background: #dfe4ea; }
+  .tp27 .tp27-strip .tp27-gone { height: 100%; border-radius: 4px; background: var(--tp); }
+  .tp27 .tp27-ends { display: flex; justify-content: space-between; color: #51606f; font-size: 12px; }
+  .tp27 .tp27-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 16px; padding-bottom: 14px; border-bottom: 1px solid #d5dbe2; }
+  .tp27 .tp27-tab { padding: 6px 14px; border: 0; border-radius: 16px; background: none; color: #51606f; font: inherit; font-weight: 600; cursor: pointer; }
+  .tp27 .tp27-tab:hover { background: #eef1f5; color: #1d2733; }
+  .tp27 .tp27-tab[aria-current="true"] { background: #1d2733; color: #fff; }
+  .tp27 .tp27-nav { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-left: auto; font-size: 13px; }
+  .tp27 .tp27-auto { margin: 12px 0 20px; padding: 14px; border-radius: 6px; background: #f2f4f7; }
+  .tp27 .tp27-auto .tp27-cols { gap: 12px 32px; }
   .tp27 .tp27-check { margin-top: 24px; padding: 12px 14px; border-radius: 6px; background: #fdf0cf; color: #4d3700; }
   .tp27 .tp27-foot { margin-top: 16px; color: #51606f; font-size: 12px; }
 </style>
@@ -889,10 +905,184 @@
     footer(root);
   }
 
+  /* ---------- AP-Seite ---------- */
+
+  // Macht aus jeder "Überschrift 1" der Seite einen Reiter. Die Inhalte bleiben, wo sie sind,
+  // und werden nur ein- und ausgeblendet. Ohne JavaScript und im Druck ist alles sichtbar.
+  function tabs(root, nav, auto) {
+    var area = root.closest('#main-content, .wiki-content') || root.parentNode;
+    var heads = Array.from(area.querySelectorAll('h1')).filter(function (h) { return !h.closest('.tp27') && h.textContent.trim(); });
+    var plan = heads.filter(function (h) { return /planung|aufgaben/i.test(h.textContent); })[0];
+    if (plan) { plan.parentNode.insertBefore(auto, plan.nextSibling); }
+    else { root.appendChild(auto); }
+    if (heads.length < 2) { return; }
+
+    // Gemeinsames Elternelement aller Überschriften, auch bei Seitenlayouts mit Abschnitten.
+    var host = heads[0].parentNode;
+    while (!heads.every(function (h) { return host.contains(h); })) { host = host.parentNode; }
+    var groups = [], cur = null;
+    Array.from(host.childNodes).forEach(function (n) {
+      var h = heads.filter(function (x) { return n === x || (n.nodeType === 1 && n.contains(x)); })[0];
+      if (h) {
+        if (n.contains(root)) { host.insertBefore(root, n); }
+        cur = { head: h, name: h.textContent.trim(), nodes: [] };
+        groups.push(cur);
+      }
+      if (cur && n.nodeType === 1 && !n.contains(root)) { cur.nodes.push(n); }
+    });
+    groups.forEach(function (g) {
+      g.head.setAttribute('data-tp27-tabhead', '');
+      g.slug = '#tab-' + norm(g.name).replace(/[^a-z0-9äöüß]+/g, '-');
+      g.btn = el('button', 'tp27-tab', g.name);
+      g.btn.type = 'button';
+      g.btn.addEventListener('click', function () { show(g); history.replaceState(null, '', g.slug); });
+      nav.appendChild(g.btn);
+    });
+    function show(g) {
+      groups.forEach(function (x) {
+        x.btn.setAttribute('aria-current', String(x === g));
+        x.nodes.forEach(function (n) { if (x === g) { n.removeAttribute('data-tp27-off'); } else { n.setAttribute('data-tp27-off', ''); } });
+      });
+      window.dispatchEvent(new Event('resize'));
+    }
+    // Links auf einen Reiter oder auf eine Stelle innerhalb eines Reiters öffnen den passenden Reiter.
+    function fromHash() {
+      var hash = location.hash;
+      try { hash = decodeURIComponent(hash); } catch (e) { /* unverändert verwenden */ }
+      var target = hash.length > 1 && document.getElementById(hash.slice(1));
+      var hit = groups.filter(function (g) {
+        return g.slug === hash || (target && g.nodes.some(function (n) { return n.contains(target); }));
+      })[0];
+      if (hit) { show(hit); if (target && target !== hit.head) { target.scrollIntoView(); } }
+      return !!hit;
+    }
+    if (!fromHash()) { show(groups[0]); }
+    window.addEventListener('hashchange', fromHash);
+  }
+
+  function apHeader(box, ap) {
+    var head = el('div', 'tp27-aphead'), tag = el('span', 'tp27-tag', apLabel(ap)), pill = el('span', 'tp27-pill');
+    box.style.setProperty('--tp', tpColor(ap.tp));
+    pill.style.setProperty('--c', ap.status.color);
+    pill.appendChild(icon(ap.status));
+    pill.appendChild(document.createTextNode(ap.status.name));
+    head.appendChild(tag);
+    head.appendChild(pill);
+    head.appendChild(el('span', 'tp27-meta', 'Verantwortlich: ' + (ap.owner || 'offen')));
+    if (ap.overdue) { head.appendChild(el('span', 'tp27-late', 'Ende seit ' + plural(ap.overdue, 'Tag', 'Tagen') + ' überschritten')); }
+    else if (ap.status !== DONE && ap.start != null && ap.start > today) {
+      head.appendChild(el('span', 'tp27-meta', 'Startet in ' + plural(Math.round((ap.start - today) / DAY), 'Tag', 'Tagen')));
+    } else if (ap.status !== DONE && ap.end != null) {
+      head.appendChild(el('span', 'tp27-meta', ap.end === today ? 'Endet heute' : 'Noch ' + plural(Math.round((ap.end - today) / DAY), 'Tag', 'Tage')));
+    }
+    if (ap.tasks.length) {
+      var late = ap.tasks.filter(function (t) { return !t.done && t.due != null && t.due < today; }).length;
+      head.appendChild(el('span', 'tp27-meta', ap.tasks.filter(function (t) { return t.done; }).length + ' von ' +
+        plural(ap.tasks.length, 'Aufgabe', 'Aufgaben') + ' erledigt'));
+      if (late) { head.appendChild(el('span', 'tp27-late', late + ' überfällig')); }
+    }
+    box.appendChild(head);
+
+    if (ap.start != null && ap.end != null && ap.start < ap.end) {
+      var pos = function (t) { return Math.max(0, Math.min(100, (t - ap.start) / (ap.end - ap.start) * 100)); };
+      var strip = el('div', 'tp27-strip'), gone = el('div', 'tp27-gone'), ends = el('div', 'tp27-ends');
+      gone.style.width = pos(today) + '%';
+      strip.appendChild(gone);
+      ap.milestones.filter(function (m) { return m.date >= ap.start && m.date <= ap.end; }).forEach(function (m) {
+        var d = el('div', 'tp27-ms');
+        d.style.left = pos(m.date) + '%';
+        d.title = fmt(m.date) + ' ' + m.name;
+        strip.appendChild(d);
+      });
+      ends.appendChild(el('span', '', 'Start ' + fmt(ap.start)));
+      ends.appendChild(el('span', '', 'Ende ' + fmt(ap.end)));
+      box.appendChild(strip);
+      box.appendChild(ends);
+    }
+  }
+
+  function apPlanning(auto, ap, all) {
+    var cols = el('div', 'tp27-cols');
+    function part(title, items, empty) {
+      var c = el('div');
+      c.appendChild(el('strong', '', title));
+      if (!items.length) { c.appendChild(el('div', 'tp27-meta', empty)); }
+      else {
+        var ul = el('ul', 'tp27-list');
+        items.forEach(function (i) { ul.appendChild(i); });
+        c.appendChild(ul);
+      }
+      cols.appendChild(c);
+    }
+    function item(a) {
+      var li = el('li');
+      li.appendChild(link(a.url, a.name));
+      li.appendChild(document.createTextNode(' (' + a.status.name + ')'));
+      return li;
+    }
+    part('Meilensteine', ap.milestones.slice().sort(function (a, b) { return a.date - b.date; }).map(function (m) {
+      return el('li', '', fmt(m.date) + ' · ' + m.name);
+    }), 'Noch keine eingetragen.');
+    part('Wir brauchen', ap.deps.map(function (d) {
+      var hit = findDep(d, all);
+      return hit ? item(hit) : el('li', '', d.title || 'andere Seite');
+    }), 'Keine Abhängigkeiten eingetragen.');
+    part('Auf uns warten', all.filter(function (a) {
+      return a.id !== ap.id && a.deps.some(function (d) { return findDep(d, all) === ap; });
+    }).sort(byNr).map(item), 'Kein anderes Arbeitspaket.');
+    auto.appendChild(cols);
+  }
+
+  async function apPage(root, label) {
+    var id = meta('page-id'), head = el('div'), nav = el('div', 'tp27-tabs'), auto = el('div', 'tp27');
+    auto.setAttribute('data-started', '1');
+    root.textContent = '';
+    root.appendChild(head);
+    root.appendChild(nav);
+    message(head, 'Arbeitspaket wird geladen …');
+    // Der Seiteninhalt unterhalb des Makros existiert erst, wenn die Seite fertig geladen ist.
+    if (document.readyState === 'loading') {
+      await new Promise(function (ok) { document.addEventListener('DOMContentLoaded', ok); });
+    }
+    tabs(root, nav, auto);
+    if (!nav.childNodes.length) { nav.hidden = true; }
+
+    try {
+      // Eigene Seite direkt lesen: Neue Seiten fehlen anfangs noch in der Suche.
+      var own = await get('/rest/api/content/' + encodeURIComponent(id) + '?expand=body.storage');
+      var ap = readAp(own);
+      if (ap.doc && !Object.keys(properties(ap.doc)).length) {
+        message(head, 'Auf dieser Seite fehlt das Makro „Seiteneigenschaften“ mit den AP-Angaben. Auf der zentralen Code-Seite ist das richtig so.');
+        return;
+      }
+      var all = (await loadPages(label)).map(readAp).filter(function (a) { return a.id !== ap.id; }).concat(ap);
+      if (ap.doc) { await loadUsers([ap.doc]); fill(ap); }
+      head.textContent = '';
+      apHeader(head, ap);
+
+      var links = el('div', 'tp27-nav'), problems = [];
+      var mine = all.filter(function (a) { return a.tp && a.tp === ap.tp; }).sort(byNr), i = mine.indexOf(ap);
+      if (i > 0) { links.appendChild(link(mine[i - 1].url, '← ' + apLabel(mine[i - 1]))); }
+      var up = ap.tp && await findPage(root.getAttribute('data-seite-' + ap.tp.toLowerCase()), problems);
+      if (up) { links.appendChild(link(up, ap.tp === 'PS' ? 'Zur Projektsteuerung' : 'Zur TP-Steuerung')); }
+      if (i >= 0 && i < mine.length - 1) { links.appendChild(link(mine[i + 1].url, apLabel(mine[i + 1]) + ' →')); }
+      head.firstChild.appendChild(links);
+
+      var box = el('div', 'tp27-auto');
+      auto.appendChild(box);
+      apPlanning(box, ap, all);
+      if (ap.hints.length) { head.appendChild(el('div', 'tp27-late', 'Bitte ergänzen: ' + ap.hints.join(' · '))); }
+    } catch (e) {
+      // Die Reiter funktionieren auch, wenn die Daten nicht geladen werden konnten.
+      message(head, 'Die AP-Angaben konnten nicht geladen werden. ' + e.message + ' Bitte die Seite neu laden.');
+    }
+  }
+
   async function start(root) {
     var tp = root.getAttribute('data-tp').trim().toUpperCase(), isCockpit = tp === 'COCKPIT', isRoadmap = tp === 'ALLE' || isCockpit, label = root.getAttribute('data-label');
     var year = +root.getAttribute('data-jahr');
     if (!space) { message(root, 'Der Bereich wurde nicht erkannt. Bitte die veröffentlichte Seite öffnen, nicht die Vorschau.'); return; }
+    if (tp === 'AP') { await apPage(root, label); return; }
     message(root, 'Arbeitspakete werden geladen …');
 
     var all = (await loadPages(label)).map(readAp);

@@ -1,0 +1,439 @@
+<!--
+  Onboarding-Guide. Kompletten Inhalt in ein HTML-Makro kopieren.
+  Die Inhalte stehen NICHT hier, sondern in Tabellen auf Confluence-Seiten mit dem
+  Stichwort aus data-label (gleicher Bereich). Erkannt werden Tabellen mit diesen Kopfzeilen:
+    Phase | Schritt | Beschreibung | Gilt für | TP
+    Dokument | Worum geht es? | TP
+    Termin | Wann | Wer | Inhalt | TP
+    Kanal | Wofür
+  Leere Spalte "TP" oder "Gilt für" bedeutet: für alle.
+  Es wird nur gelesen. Der Fortschritt bleibt im Browser der jeweiligen Person.
+-->
+<div class="ob27" data-label="onboarding-2027" data-tps="1,2,3,4"
+     data-motto="Jede Frage ist erlaubt. Du kannst jede Person im Projekt jederzeit ansprechen.">
+  <div class="ob27-msg" role="status">Der Guide lädt. Bleibt dieser Text stehen, wird JavaScript auf dieser Seite blockiert.</div>
+</div>
+
+<style>
+  .ob27 { --tp: #51606f; max-width: 960px; color: #1d2733; background: #fff; font-size: 14px; line-height: 1.5; }
+  .ob27 * { box-sizing: border-box; }
+  .ob27 a { color: #0b57b7; }
+  .ob27 :focus-visible { outline: 2px solid #0b57b7; outline-offset: 2px; }
+  .ob27 .ob27-msg { padding: 14px; border-radius: 6px; background: #eef1f5; }
+  .ob27 .ob27-pick { display: flex; flex-wrap: wrap; gap: 14px 36px; padding: 16px; border-radius: 6px; background: #f2f4f7; }
+  .ob27 .ob27-q { margin-bottom: 6px; font-weight: 600; }
+  .ob27 .ob27-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ob27 .ob27-btn { padding: 6px 14px; border: 1px solid #aeb8c4; border-radius: 4px; background: #fff; color: #1d2733; font: inherit; cursor: pointer; }
+  .ob27 .ob27-btn:hover { border-color: #1d2733; }
+  .ob27 .ob27-btn[aria-pressed="true"] { border-color: var(--b, #1d2733); background: var(--b, #1d2733); color: #fff; }
+  .ob27 .ob27-motto { margin: 16px 0; font-size: 18px; font-weight: 600; }
+  .ob27 .ob27-prog { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 16px; }
+  .ob27 .ob27-bar { flex: 1 1 200px; height: 10px; overflow: hidden; border-radius: 5px; background: #e1e6ec; }
+  .ob27 .ob27-fill { height: 100%; background: var(--tp); }
+  .ob27 .ob27-reset { padding: 0; border: 0; background: none; color: #51606f; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .ob27 details.ob27-phase { margin-bottom: 10px; border: 1px solid #d5dbe2; border-radius: 6px; }
+  .ob27 details.ob27-now { border-left: 5px solid var(--tp); }
+  .ob27 .ob27-phase > summary { padding: 12px 14px; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .ob27 .ob27-cnt { margin-left: 8px; color: #51606f; font-size: 13px; font-weight: 400; }
+  .ob27 .ob27-step { display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding: 10px 14px; border-top: 1px solid #e7e7e7; }
+  .ob27 .ob27-step input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--tp); cursor: pointer; }
+  .ob27 .ob27-step label { font-weight: 600; cursor: pointer; }
+  .ob27 .ob27-done label { color: #51606f; font-weight: 400; text-decoration: line-through; }
+  .ob27 .ob27-h { margin: 28px 0 8px; font-size: 18px; font-weight: 600; }
+  .ob27 .ob27-item { display: grid; grid-template-columns: minmax(150px, 240px) 1fr; gap: 4px 20px; padding: 10px 0; border-top: 1px solid #e7e7e7; overflow-wrap: anywhere; }
+  .ob27 .ob27-name { font-weight: 600; }
+  .ob27 .ob27-sub { color: #51606f; font-size: 13px; }
+  .ob27 .ob27-rich p { margin: 0 0 4px; }
+  .ob27 .ob27-rich ul { margin: 4px 0; padding-left: 20px; }
+  .ob27 .ob27-foot { margin-top: 20px; color: #51606f; font-size: 12px; }
+  @media (max-width: 560px) { .ob27 .ob27-item { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+(function () {
+  'use strict';
+  // Dieselben Farben wie in der TP-Steuerung.
+  var TP_COLORS = { '1': '#6d3fc4', '2': '#007f68', '3': '#99004d', '4': '#8a5a00' };
+  var ENTRY = { neu: 'Neu in der Firma', wechsel: 'Projektwechsel' };
+  var SKIP = /^(ac:parameter|ac:placeholder|script|style)$/;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) { n.className = cls; }
+    if (text != null) { n.textContent = text; }
+    return n;
+  }
+  function meta(name) {
+    var m = document.querySelector('meta[name="ajs-' + name + '"]');
+    if (m) { return m.getAttribute('content') || ''; }
+    var p = window.AJS && window.AJS.params;
+    var key = name.replace(/-(\w)/g, function (x, c) { return c.toUpperCase(); });
+    return p && p[key] != null ? String(p[key]) : '';
+  }
+  function norm(s) { return s.replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  /* ---------- Confluence lesen ---------- */
+
+  var base = meta('context-path');
+  var space = meta('space-key');
+
+  async function get(path) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 30000);
+    try {
+      var res = await fetch(base + path, {
+        credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: ctl.signal
+      });
+      if (!res.ok) { throw new Error('Confluence antwortet mit HTTP ' + res.status + '.'); }
+      if ((res.headers.get('content-type') || '').indexOf('json') < 0) {
+        throw new Error('Die Anmeldung ist vermutlich abgelaufen.');
+      }
+      return await res.json();
+    } catch (e) {
+      if (e.name === 'AbortError') { throw new Error('Confluence hat nicht rechtzeitig geantwortet.'); }
+      if (e.name === 'TypeError') { throw new Error('Confluence ist nicht erreichbar.'); }
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+
+  var users = {};
+  function userRef(n) {
+    var k = n.getAttribute('ri:userkey');
+    return k ? 'key=' + encodeURIComponent(k) : 'username=' + encodeURIComponent(n.getAttribute('ri:username') || '');
+  }
+  async function loadUsers(docs) {
+    var refs = {};
+    docs.forEach(function (d) {
+      Array.from(d.getElementsByTagName('ri:user')).forEach(function (n) { refs[userRef(n)] = 1; });
+    });
+    await Promise.all(Object.keys(refs).map(async function (q) {
+      try { users[q] = (await get('/rest/api/user?' + q)).displayName; } catch (e) { /* Name bleibt unbekannt */ }
+    }));
+  }
+
+  function parseStorage(src) {
+    var t = document.createElement('textarea');
+    var xml = src.replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, function (m, name) {
+      if (/^(amp|lt|gt|quot|apos)$/.test(name)) { return m; }
+      t.innerHTML = m;
+      return t.value === m ? ' ' : t.value;
+    });
+    var doc = new DOMParser().parseFromString(
+      '<root xmlns:ac="urn:ac" xmlns:ri="urn:ri">' + xml + '</root>', 'application/xml');
+    return doc.getElementsByTagName('parsererror').length ? null : doc;
+  }
+
+  /* ---------- Tabellen auswerten ---------- */
+
+  function kids(n, names) {
+    return Array.from(n.childNodes).filter(function (c) { return names.indexOf(c.nodeName) >= 0; });
+  }
+  function tableRows(table) {
+    var trs = [];
+    [table].concat(kids(table, ['thead', 'tbody', 'tfoot'])).forEach(function (p) { trs = trs.concat(kids(p, ['tr'])); });
+    // Verbundene Zellen auf alle betroffenen Zeilen und Spalten verteilen.
+    var grid = trs.map(function () { return []; });
+    trs.forEach(function (tr, y) {
+      var x = 0;
+      kids(tr, ['th', 'td']).forEach(function (cell) {
+        while (grid[y][x]) { x++; }
+        var h = +cell.getAttribute('rowspan') || 1, w = +cell.getAttribute('colspan') || 1;
+        for (var i = 0; i < h && y + i < grid.length; i++) {
+          for (var j = 0; j < w; j++) { grid[y + i][x + j] = cell; }
+        }
+        x += w;
+      });
+    });
+    return grid;
+  }
+
+  function plain(n) {
+    if (!n) { return ''; }
+    if (n.nodeType === 3 || n.nodeType === 4) { return n.nodeValue; }
+    if (n.nodeType !== 1) { return ''; }
+    if (n.nodeName === 'ac:structured-macro' && n.getAttribute('ac:name') === 'status') {
+      return kids(n, ['ac:parameter']).filter(function (p) { return p.getAttribute('ac:name') === 'title'; })
+        .map(function (p) { return p.textContent; }).join('');
+    }
+    if (SKIP.test(n.nodeName)) { return ''; }
+    if (n.nodeName === 'ri:user') { return users[userRef(n)] || 'Unbekannte Person'; }
+    if (n.nodeName === 'ri:page' && !n.parentNode.textContent.trim()) { return n.getAttribute('ri:content-title') || ''; }
+    if (n.nodeName === 'ri:attachment' && !n.parentNode.textContent.trim()) { return n.getAttribute('ri:filename') || ''; }
+    var s = Array.from(n.childNodes).map(plain).join('');
+    return /^(p|li|div|br)$/.test(n.nodeName) ? s + ' ' : s;
+  }
+  function text(cell) { return plain(cell).replace(/\s+/g, ' ').trim(); }
+
+  function anchor(href, content) {
+    var url;
+    try { url = new URL(href, location.href); } catch (e) { return content; }
+    if (!/^(https?|mailto|tel):$/.test(url.protocol)) { return content; }
+    var a = el('a');
+    a.href = url.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.appendChild(content);
+    return a;
+  }
+
+  // Baut den Zellinhalt neu auf: nur Text, Listen, Hervorhebungen und geprüfte Links.
+  function rich(cell, pageId) {
+    function children(n) {
+      var f = document.createDocumentFragment();
+      Array.from(n.childNodes).forEach(function (c) { f.appendChild(conv(c)); });
+      return f;
+    }
+    function conv(n) {
+      var name = n.nodeName;
+      if (n.nodeType === 3 || n.nodeType === 4) { return document.createTextNode(n.nodeValue); }
+      if (n.nodeType !== 1) { return document.createDocumentFragment(); }
+      if (name === 'ac:link') {
+        var page = kids(n, ['ri:page'])[0], file = kids(n, ['ri:attachment'])[0];
+        if (page) {
+          return anchor(base + '/pages/viewpage.action?spaceKey=' + encodeURIComponent(page.getAttribute('ri:space-key') || space) +
+            '&title=' + encodeURIComponent(page.getAttribute('ri:content-title') || ''), document.createTextNode(plain(n)));
+        }
+        if (file && !file.childNodes.length) {
+          return anchor(base + '/download/attachments/' + encodeURIComponent(pageId) + '/' +
+            encodeURIComponent(file.getAttribute('ri:filename') || ''), document.createTextNode(plain(n)));
+        }
+        return document.createTextNode(plain(n));
+      }
+      if (name === 'ac:structured-macro' && n.getAttribute('ac:name') === 'status') { return document.createTextNode(plain(n)); }
+      if (SKIP.test(name)) { return document.createDocumentFragment(); }
+      if (name === 'a') { return anchor(n.getAttribute('href') || '', children(n)); }
+      if (name === 'time') {
+        var d = (n.getAttribute('datetime') || '').split('-');
+        return document.createTextNode(d.length === 3 ? d[2] + '.' + d[1] + '.' + d[0] : '');
+      }
+      if (/^(p|ul|ol|li|strong|em|br)$/.test(name)) {
+        var e = el(name === 'ol' ? 'ul' : name);
+        e.appendChild(children(n));
+        return e;
+      }
+      return children(n);
+    }
+    var box = el('div', 'ob27-rich');
+    if (cell) { box.appendChild(children(cell)); }
+    return box;
+  }
+
+  function readTables(page, out) {
+    Array.from(page.doc.getElementsByTagName('table')).forEach(function (table) {
+      var rows = tableRows(table);
+      if (rows.length < 2) { return; }
+      var head = rows[0].map(function (c) { return norm(text(c)); });
+      var col = function (name) { return head.findIndex(function (h) { return h.indexOf(name) === 0; }); };
+      var kind = col('schritt') >= 0 && col('phase') >= 0 ? 'steps' : col('dokument') >= 0 ? 'docs'
+        : col('termin') >= 0 && col('wann') >= 0 ? 'dates' : col('kanal') >= 0 ? 'channels' : null;
+      if (!kind) { return; }
+      var phase = '';
+      rows.slice(1).forEach(function (r) {
+        var cell = function (name) { var i = col(name); return i < 0 ? null : r[i]; };
+        var main = cell({ steps: 'schritt', docs: 'dokument', dates: 'termin', channels: 'kanal' }[kind]);
+        if (kind === 'steps') { phase = text(cell('phase')) || phase; }
+        if (!text(main)) { return; }
+        var who = norm(text(cell('gilt')));
+        var forNew = who.indexOf('neu') >= 0, forMove = who.indexOf('wechsel') >= 0;
+        out[kind].push({
+          page: page.id, phase: phase || 'Weitere Schritte', name: text(main), main: main,
+          tps: text(cell('tp')).match(/\d+/g) || [],
+          entry: forNew === forMove ? null : forNew ? 'neu' : 'wechsel',
+          body: cell({ steps: 'beschreibung', docs: 'worum', dates: 'inhalt', channels: 'wof' }[kind]),
+          when: text(cell('wann')), who: text(cell('wer'))
+        });
+      });
+    });
+  }
+
+  /* ---------- Darstellung ---------- */
+
+  function message(root, t) {
+    root.textContent = '';
+    var m = el('div', 'ob27-msg', t);
+    m.setAttribute('role', 'status');
+    root.appendChild(m);
+  }
+
+  function store(key) {
+    var ok = true, data = {};
+    try { data = JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { data = {}; }
+    if (!data.done) { data.done = {}; }
+    return {
+      data: data,
+      save: function () {
+        try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { ok = false; }
+        return ok;
+      }
+    };
+  }
+
+  function guide(root, content) {
+    var st = store('ob27-' + space), state = st.data, saved = st.save();
+    var tps = root.getAttribute('data-tps').split(',').map(function (s) { return s.trim(); });
+    var body = el('div');
+
+    function fits(x) {
+      return (!x.tps.length || x.tps.indexOf(state.tp) >= 0) && (!x.entry || x.entry === state.entry);
+    }
+    function stepId(s) { return norm(s.phase) + '|' + norm(s.name); }
+
+    function question(title, options, key) {
+      var box = el('div'), opts = el('div', 'ob27-opts');
+      opts.setAttribute('role', 'group');
+      opts.setAttribute('aria-label', title);
+      box.appendChild(el('div', 'ob27-q', title));
+      var buttons = options.map(function (o) {
+        var b = el('button', 'ob27-btn', o.label);
+        b.type = 'button';
+        if (o.color) { b.style.setProperty('--b', o.color); }
+        b.addEventListener('click', function () { state[key] = o.value; st.save(); paint(); draw(); });
+        opts.appendChild(b);
+        return b;
+      });
+      function paint() {
+        buttons.forEach(function (b, i) { b.setAttribute('aria-pressed', String(state[key] === options[i].value)); });
+      }
+      paint();
+      box.appendChild(opts);
+      return box;
+    }
+
+    function phases(steps) {
+      var names = [];
+      steps.forEach(function (s) { if (names.indexOf(s.phase) < 0) { names.push(s.phase); } });
+      var prog = el('div', 'ob27-prog'), label = el('strong'), bar = el('div', 'ob27-bar'), fill = el('div', 'ob27-fill');
+      bar.appendChild(fill);
+      prog.appendChild(label);
+      prog.appendChild(bar);
+      var reset = el('button', 'ob27-reset', 'Fortschritt zurücksetzen');
+      reset.type = 'button';
+      reset.addEventListener('click', function () {
+        if (window.confirm('Alle Häkchen entfernen?')) { state.done = {}; st.save(); draw(); }
+      });
+      prog.appendChild(reset);
+      body.appendChild(prog);
+
+      var parts = names.map(function (name) {
+        var mine = steps.filter(function (s) { return s.phase === name; });
+        var det = el('details', 'ob27-phase'), sum = el('summary', '', name), cnt = el('span', 'ob27-cnt');
+        sum.appendChild(cnt);
+        det.appendChild(sum);
+        mine.forEach(function (s, i) {
+          var row = el('div', 'ob27-step'), box = el('input'), txt = el('div'), lab = el('label', '', s.name);
+          box.type = 'checkbox';
+          box.id = lab.htmlFor = 'ob27-' + names.indexOf(name) + '-' + i;
+          box.checked = !!state.done[stepId(s)];
+          box.addEventListener('change', function () {
+            if (box.checked) { state.done[stepId(s)] = 1; } else { delete state.done[stepId(s)]; }
+            st.save();
+            update();
+          });
+          txt.appendChild(lab);
+          txt.appendChild(rich(s.body, s.page));
+          row.appendChild(box);
+          row.appendChild(txt);
+          det.appendChild(row);
+          s.row = row;
+        });
+        body.appendChild(det);
+        return { det: det, cnt: cnt, steps: mine };
+      });
+
+      function isDone(s) { return !!state.done[stepId(s)]; }
+      function update() {
+        var n = steps.filter(isDone).length, current = null;
+        label.textContent = n === steps.length ? 'Geschafft! Alle ' + n + ' Schritte erledigt' : n + ' von ' + steps.length + ' Schritten erledigt';
+        fill.style.width = (n / steps.length * 100) + '%';
+        steps.forEach(function (s) { s.row.classList.toggle('ob27-done', isDone(s)); });
+        parts.forEach(function (p) {
+          var d = p.steps.filter(isDone).length, open = d < p.steps.length;
+          p.cnt.textContent = open ? d + ' von ' + p.steps.length : '✓ erledigt';
+          p.det.classList.toggle('ob27-now', open && !current);
+          if (open && !current) { current = p; }
+        });
+        return current;
+      }
+      var cur = update();
+      if (cur) { cur.det.open = true; }
+    }
+
+    function section(title, items, empty, row) {
+      body.appendChild(el('div', 'ob27-h', title));
+      if (!items.length) { body.appendChild(el('div', 'ob27-sub', empty)); return; }
+      items.forEach(function (x) {
+        var r = el('div', 'ob27-item'), left = el('div'), right = el('div');
+        var name = rich(x.main, x.page);
+        name.classList.add('ob27-name');
+        left.appendChild(name);
+        row(x, left, right);
+        r.appendChild(left);
+        r.appendChild(right);
+        body.appendChild(r);
+      });
+    }
+
+    function draw() {
+      body.textContent = '';
+      root.style.setProperty('--tp', TP_COLORS[state.tp] || '#51606f');
+      if (!ENTRY[state.entry] || tps.indexOf(state.tp) < 0) {
+        body.appendChild(el('p', '', 'Beantworte die beiden Fragen, dann siehst du deine Schritte.'));
+        return;
+      }
+      body.appendChild(el('div', 'ob27-motto', root.getAttribute('data-motto')));
+      var steps = content.steps.filter(fits);
+      if (steps.length) { phases(steps); }
+      else { body.appendChild(el('div', 'ob27-sub', 'Für diese Auswahl sind noch keine Schritte eingetragen.')); }
+
+      section('Das solltest du lesen', content.docs.filter(fits), 'Noch keine Dokumente hinterlegt. Frag deine TPL oder die Person, die dich als Pate begleitet.',
+        function (x, l, r) { r.appendChild(rich(x.body, x.page)); });
+      section('Regeltermine', content.dates.filter(fits), 'Noch keine Termine eingetragen.', function (x, l, r) {
+        l.appendChild(el('div', 'ob27-sub', x.when));
+        r.appendChild(rich(x.body, x.page));
+        if (x.who) { r.appendChild(el('div', 'ob27-sub', 'Teilnahme: ' + x.who)); }
+      });
+      section('So sprechen wir miteinander', content.channels, 'Noch keine Kanäle eingetragen.',
+        function (x, l, r) { r.appendChild(rich(x.body, x.page)); });
+      body.appendChild(el('div', 'ob27-foot', saved
+        ? 'Deine Häkchen sind nur in diesem Browser gespeichert. Niemand sonst sieht sie.'
+        : 'Dein Browser speichert keine Daten für diese Seite. Die Häkchen gehen beim Neuladen verloren.'));
+    }
+
+    root.textContent = '';
+    var pick = el('div', 'ob27-pick');
+    pick.appendChild(question('Wie startest du?', Object.keys(ENTRY).map(function (k) { return { value: k, label: ENTRY[k] }; }), 'entry'));
+    pick.appendChild(question('In welchem Teilprojekt?', tps.map(function (t) { return { value: t, label: 'TP ' + t, color: TP_COLORS[t] }; }), 'tp'));
+    root.appendChild(pick);
+    root.appendChild(body);
+    body.style.marginTop = '16px';
+    draw();
+  }
+
+  async function start(root) {
+    var label = root.getAttribute('data-label');
+    if (!space) { message(root, 'Der Bereich wurde nicht erkannt. Bitte die veröffentlichte Seite öffnen, nicht die Vorschau.'); return; }
+    message(root, 'Der Guide wird geladen …');
+    var cql = 'space = "' + space + '" and type = page and label = "' + label + '"';
+    var res = await get('/rest/api/content/search?limit=50&expand=body.storage&cql=' + encodeURIComponent(cql));
+    // Älteste Seite zuerst: Sie gibt die Reihenfolge der Phasen vor.
+    var pages = res.results.map(function (p) { return { id: String(p.id), doc: parseStorage(p.body.storage.value) }; })
+      .filter(function (p) { return p.doc; }).sort(function (a, b) { return a.id - b.id; });
+    await loadUsers(pages.map(function (p) { return p.doc; }));
+    var content = { steps: [], docs: [], dates: [], channels: [] };
+    pages.forEach(function (p) { readTables(p, content); });
+    if (!content.steps.length) {
+      message(root, 'Keine Onboarding-Schritte gefunden. Gebraucht wird eine Seite mit dem Stichwort „' + label +
+        '“ und einer Tabelle mit den Spalten „Phase“ und „Schritt“. Neue Seiten erscheinen erst nach einigen Minuten.');
+      return;
+    }
+    guide(root, content);
+  }
+
+  document.querySelectorAll('.ob27:not([data-started])').forEach(function (root) {
+    root.setAttribute('data-started', '1');
+    start(root).catch(function (e) {
+      message(root, 'Der Guide konnte nicht geladen werden. ' + e.message + ' Bitte die Seite neu laden.');
+    });
+  });
+})();
+</script>
